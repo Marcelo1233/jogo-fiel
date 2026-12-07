@@ -28,3 +28,7 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Game
+- The game scene is one 16:9 stage sized with container query units (cqw) so the HUD stays aligned with the background art at any screen size.
+- Walkable areas and the game clock live in src/components/game/world.ts as plain functions so they stay testable (src/test/world.test.ts).

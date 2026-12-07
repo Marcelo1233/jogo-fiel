@@ -1,0 +1,287 @@
+import { useCallback, useEffect, useRef, useState, type PointerEvent as RPE, type ReactNode } from "react";
+import { Settings, Calendar, Sun, Moon, Sparkles, Hand, ArrowBigUp, Heart, Pencil, X, ChevronUp, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import bg from "@/assets/refugio_cenario.png.asset.json";
+import girlImg from "@/assets/menina_sprite.png.asset.json";
+import catImg from "@/assets/gato_sprite.png.asset.json";
+import avatarImg from "@/assets/avatar_menina.png.asset.json";
+import { GARDEN, SPOTS, advanceClock, formatClock, inRect, isFree } from "./world";
+
+type Tool = "regador" | "sementes" | "pa" | "arvore" | "flor" | "movel" | "mais";
+const TOOLS: { id: Tool; icon: string; label: string }[] = [
+  { id: "regador", icon: "🚿", label: "Regador" },
+  { id: "sementes", icon: "🌼", label: "Sementes" },
+  { id: "pa", icon: "🪏", label: "Pá" },
+  { id: "arvore", icon: "🌳", label: "Árvore" },
+  { id: "flor", icon: "🌸", label: "Flor" },
+  { id: "movel", icon: "🪑", label: "Móveis" },
+  { id: "mais", icon: "•••", label: "Mais" },
+];
+type Placed = { id: number; x: number; y: number; icon: string; size: number };
+type Panel = null | "inventario" | "personalizar" | "jardim" | "animais" | "config" | "mais";
+const SWEATERS = [0, 60, 140, 200, 280];
+
+export default function RefugioGame() {
+  const pos = useRef({ x: 49, y: 62 });
+  const cat = useRef({ x: 56, y: 62.5 });
+  const keys = useRef(new Set<string>());
+  const joy = useRef({ x: 0, y: 0 });
+  const [, force] = useState(0);
+  const [facing, setFacing] = useState(1);
+  const [walking, setWalking] = useState(false);
+  const [jump, setJump] = useState(false);
+  const [tool, setTool] = useState<Tool>("sementes");
+  const [clock, setClock] = useState({ min: 980, day: 4, date: 24 });
+  const [xp, setXp] = useState(62);
+  const [level, setLevel] = useState(1);
+  const [placed, setPlaced] = useState<Placed[]>([]);
+  const [fx, setFx] = useState<{ id: number; x: number; y: number; t: string }[]>([]);
+  const [toast, setToast] = useState<string | null>(null);
+  const [panel, setPanel] = useState<Panel>(null);
+  const [magic, setMagic] = useState(false);
+  const [hue, setHue] = useState(0);
+  const [inv, setInv] = useState({ sementes: 12, flores: 8, mudas: 3, moveis: 2, agua: 10 });
+  const [knob, setKnob] = useState({ x: 0, y: 0 });
+  const idRef = useRef(1);
+
+  const say = useCallback((t: string) => {
+    setToast(t);
+    window.clearTimeout((say as unknown as { h?: number }).h);
+    (say as unknown as { h?: number }).h = window.setTimeout(() => setToast(null), 2600);
+  }, []);
+  const gain = useCallback((n: number) => {
+    setXp((v) => {
+      const nv = v + n;
+      if (nv >= 100) {
+        setLevel((l) => l + 1);
+        say("✨ Subiu de nível! ✨");
+        return nv - 100;
+      }
+      return nv;
+    });
+  }, [say]);
+  const pop = (x: number, y: number, t: string) => {
+    const id = idRef.current++;
+    setFx((f) => [...f, { id, x, y, t }]);
+    window.setTimeout(() => setFx((f) => f.filter((e) => e.id !== id)), 1100);
+  };
+
+  // game loop
+  useEffect(() => {
+    let raf = 0;
+    let last = performance.now();
+    const loop = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const k = keys.current;
+      let dx = joy.current.x + (k.has("arrowright") || k.has("d") ? 1 : 0) - (k.has("arrowleft") || k.has("a") ? 1 : 0);
+      let dy = joy.current.y + (k.has("arrowdown") || k.has("s") ? 1 : 0) - (k.has("arrowup") || k.has("w") ? 1 : 0);
+      const len = Math.hypot(dx, dy);
+      if (len > 1) { dx /= len; dy /= len; }
+      const p = pos.current;
+      const sp = 14 * dt;
+      if (len > 0.1) {
+        const nx = p.x + dx * sp, ny = p.y + dy * sp * 1.6;
+        if (isFree(nx, p.y)) p.x = nx;
+        if (isFree(p.x, ny)) p.y = ny;
+        if (Math.abs(dx) > 0.15) setFacing(dx > 0 ? 1 : -1);
+      }
+      setWalking(len > 0.1);
+      const c = cat.current;
+      const tx = p.x + 6 * (p.x > c.x ? -1 : 1) * 0.0 + (p.x > c.x ? -5 : 5), ty = p.y + 0.5;
+      const d = Math.hypot(tx - c.x, (ty - c.y) / 1.6);
+      if (d > 1.5) { c.x += ((tx - c.x) / d) * Math.min(d, 11 * dt); c.y += ((ty - c.y) / d) * Math.min(d, 11 * dt) * 1.6; }
+      force((n) => n + 1);
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    const down = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase();
+      if (key.startsWith("arrow") || key === " ") e.preventDefault();
+      if (key === "e" || key === "enter") act();
+      else if (key === " ") doJump();
+      else if (/^[1-7]$/.test(key)) { const t = TOOLS[Number(key) - 1]; if (t) setTool(t.id); }
+      else keys.current.add(key);
+    };
+    const up = (e: KeyboardEvent) => keys.current.delete(e.key.toLowerCase());
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener("keydown", down); window.removeEventListener("keyup", up); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const t = window.setInterval(() => setClock((c) => advanceClock(c, 1)), 1000);
+    return () => window.clearInterval(t);
+  }, []);
+
+  const actRef = useRef<() => void>(() => {});
+  function act() { actRef.current(); }
+  function doJump() { setJump(true); window.setTimeout(() => setJump(false), 380); }
+
+  actRef.current = () => {
+    const p = pos.current, c = cat.current;
+    if (Math.hypot(p.x - c.x, (p.y - c.y) / 1.6) < 8) { pop(c.x, c.y - 9, "💕"); say("Você fez carinho no gatinho! Miau~ 🐱"); gain(4); return; }
+    const spot = SPOTS.find((s) => Math.hypot(p.x - s.x, (p.y - s.y) / 1.6) < 7);
+    if (spot && tool !== "flor" && tool !== "arvore" && tool !== "movel") { say(spot.text); gain(2); return; }
+    const garden = inRect(p.x, p.y, GARDEN);
+    const place = (icon: string, size: number, key: keyof typeof inv, msg: string, x = p.x + facing * 3.5) => {
+      if (inv[key] <= 0) { say("Acabou! Veja o Inventário 🎒"); return; }
+      setInv((v) => ({ ...v, [key]: v[key] - 1 }));
+      setPlaced((l) => [...l, { id: idRef.current++, x, y: p.y + 0.5, icon, size }]);
+      say(msg); gain(6);
+    };
+    switch (tool) {
+      case "regador":
+        if (inv.agua <= 0) { say("O regador está vazio. Encha no lago! 💧"); return; }
+        if (p.x > 66 && p.y < 64 && p.x < 92) { setInv((v) => ({ ...v, agua: 10 })); say("Regador cheio! 💧"); return; }
+        setInv((v) => ({ ...v, agua: v.agua - 1 }));
+        pop(p.x + facing * 4, p.y - 6, "💧"); say(garden ? "As plantinhas agradecem! 🌱" : "Você regou a grama ✨"); gain(garden ? 5 : 1); break;
+      case "sementes":
+        if (!garden) { say("Plante as sementes na horta 🌱"); return; }
+        place("🌱", 2.2, "sementes", "Sementes plantadas! 🌱"); break;
+      case "pa": {
+        const near = placed.reduce<Placed | null>((b, it) => { const d = Math.hypot(it.x - p.x, (it.y - p.y) / 1.6); return d < 6 && (!b || d < Math.hypot(b.x - p.x, (b.y - p.y) / 1.6)) ? it : b; }, null);
+        if (near) { setPlaced((l) => l.filter((i) => i.id !== near.id)); pop(near.x, near.y - 4, "🟫"); say("Você cavou e recolheu 🪏"); }
+        else { pop(p.x + facing * 3, p.y - 2, "🟫"); say("Nada para cavar aqui…"); }
+        break; }
+      case "arvore": place("🌳", 6, "mudas", "Uma árvore nova! 🌳"); break;
+      case "flor": place(["🌸", "🌷", "🌼", "💮"][Math.floor(Math.random() * 4)] ?? "🌸", 2.6, "flores", "Que flor linda! 🌸"); break;
+      case "movel": place("🪑", 3.2, "moveis", "Móvel colocado 🪑"); break;
+      case "mais": setPanel("mais"); break;
+    }
+  };
+
+  const growTimer = useRef(0);
+  useEffect(() => {
+    growTimer.current = window.setInterval(() => setPlaced((l) => l.map((i) => (i.icon === "🌱" && Math.random() < 0.25 ? { ...i, icon: ["🌷", "🌻", "🥕", "🌸"][Math.floor(Math.random() * 4)] ?? "🌷", size: 2.6 } : i))), 4000);
+    return () => window.clearInterval(growTimer.current);
+  }, []);
+
+  // joystick
+  const joyBase = useRef<HTMLDivElement>(null);
+  const onJoy = (e: RPE<HTMLDivElement>) => {
+    const r = joyBase.current?.getBoundingClientRect();
+    if (!r) return;
+    const R = r.width / 2;
+    let x = (e.clientX - r.left - R) / (R * 0.6), y = (e.clientY - r.top - R) / (R * 0.6);
+    const l = Math.hypot(x, y);
+    if (l > 1) { x /= l; y /= l; }
+    joy.current = { x, y };
+    setKnob({ x: x * 30, y: y * 30 });
+  };
+  const endJoy = () => { joy.current = { x: 0, y: 0 }; setKnob({ x: 0, y: 0 }); };
+
+  const { time, date } = formatClock(clock);
+  const hour = clock.min / 60;
+  const night = hour >= 19 || hour < 6;
+  const dusk = Math.max(0, Math.min(1, hour < 12 ? (6 - hour) / 2 + (hour < 4 ? 1 : 0) : (hour - 16) / 4));
+  const p = pos.current, c = cat.current;
+  const entities = [
+    ...placed.map((i) => ({ key: `p${i.id}`, y: i.y, node: <span className="absolute -translate-x-1/2 -translate-y-full select-none" style={{ left: `${i.x}%`, top: `${i.y}%`, fontSize: `${i.size}cqw`, lineHeight: 1 }}>{i.icon}</span> })),
+    { key: "cat", y: c.y, node: <img src={catImg.url} alt="Gatinho" className="pixelated absolute -translate-x-1/2 -translate-y-full" style={{ left: `${c.x}%`, top: `${c.y}%`, width: "4.8cqw", transform: `translate(-50%,-100%) scaleX(${p.x < c.x ? -1 : 1})` }} draggable={false} /> },
+    { key: "girl", y: p.y, node: <img src={girlImg.url} alt="Personagem" className={`pixelated absolute ${walking ? "animate-bob" : ""}`} style={{ left: `${p.x}%`, top: `${p.y}%`, width: "5.2cqw", transform: `translate(-50%,calc(-100% - ${jump ? 2.5 : 0}cqw)) scaleX(${facing})`, transition: "transform 180ms ease-out", filter: `hue-rotate(${hue}deg)` }} draggable={false} /> },
+  ].sort((a, b) => a.y - b.y);
+
+  return (
+    <div className="flex h-dvh w-full items-center justify-center overflow-hidden bg-game-letterbox">
+      <div className="relative aspect-video w-full max-h-dvh overflow-hidden font-game" style={{ maxWidth: "calc(100dvh * 16 / 9)", containerType: "inline-size" }}>
+        <img src={bg.url} alt="Refúgio aconchegante ao entardecer" className="pixelated absolute inset-0 h-full w-full" draggable={false} fetchPriority="high" />
+        <div className="absolute inset-0">{entities.map((e) => <div key={e.key}>{e.node}</div>)}</div>
+        {fx.map((f) => <span key={f.id} className="animate-float-up pointer-events-none absolute -translate-x-1/2" style={{ left: `${f.x}%`, top: `${f.y}%`, fontSize: "2.4cqw" }}>{f.t}</span>)}
+        {/* light */}
+        <div className="pointer-events-none absolute inset-0 bg-dusk mix-blend-multiply transition-opacity duration-1000" style={{ opacity: night ? 0.65 : dusk * 0.35 }} />
+        {magic && Array.from({ length: 22 }, (_, i) => <span key={i} className="animate-firefly pointer-events-none absolute rounded-full bg-firefly" style={{ left: `${(i * 37) % 95 + 2}%`, top: `${(i * 53) % 70 + 20}%`, width: "0.45cqw", height: "0.45cqw", animationDelay: `${(i % 7) * 0.4}s` }} />)}
+
+        {/* perfil */}
+        <div className="absolute left-[1.3%] top-[1.8%] flex items-center" style={{ height: "8.5cqw" }}>
+          <div className="relative z-10 h-full overflow-hidden rounded-[1.3cqw] border-[0.25cqw] border-ui-border bg-ui-avatar" style={{ width: "8.5cqw" }}>
+            <img src={avatarImg.url} alt="Avatar" className="pixelated h-full w-full object-cover object-top" style={{ filter: `hue-rotate(${hue}deg)` }} />
+          </div>
+          <div className="-ml-[0.8cqw] flex h-[86%] flex-col justify-center rounded-r-[1.3cqw] bg-ui-panel pl-[1.8cqw] pr-[1.2cqw] shadow-ui" style={{ width: "16.5cqw" }}>
+            <div className="flex items-center gap-[0.3cqw] font-extrabold text-ui-ink" style={{ fontSize: "1.45cqw" }}>Meu Refúgio <Heart className="text-ui-purple" style={{ width: "1.3cqw", height: "1.3cqw" }} /><Pencil className="text-ui-purple" style={{ width: "1.2cqw", height: "1.2cqw" }} /></div>
+            <div className="font-extrabold text-ui-ink" style={{ fontSize: "1.45cqw" }}>Nível {level}</div>
+            <div className="mt-[0.4cqw] overflow-hidden rounded-full border-[0.12cqw] border-ui-border bg-ui-track" style={{ height: "1.1cqw" }}>
+              <div className="h-full rounded-full bg-ui-pink transition-all" style={{ width: `${xp}%` }} />
+            </div>
+          </div>
+        </div>
+
+        {/* relógio */}
+        <div className="absolute right-[7%] top-[2%] rounded-[1.2cqw] bg-ui-dark px-[1cqw] py-[0.6cqw] text-ui-cream" style={{ width: "11cqw" }}>
+          <div className="flex items-center justify-between font-extrabold" style={{ fontSize: "2cqw" }}>
+            {night ? <Moon className="fill-ui-sun text-ui-sun" style={{ width: "2.6cqw", height: "2.6cqw" }} /> : <Sun className="fill-ui-sun text-ui-sun" style={{ width: "2.8cqw", height: "2.8cqw" }} />}
+            <span className="text-ui-sun">{time}</span>
+          </div>
+          <div className="mt-[0.3cqw] flex items-center justify-between font-bold" style={{ fontSize: "1.7cqw" }}>
+            <span className="rounded-[0.4cqw] bg-ui-cream p-[0.2cqw]"><Calendar className="text-ui-purple" style={{ width: "1.8cqw", height: "1.8cqw" }} /></span>
+            <span>{date}</span>
+          </div>
+        </div>
+        <RoundBtn className="right-[1.4%] top-[2.2%]" size={5} label="Configurações" onClick={() => setPanel("config")}><Settings className="text-ui-purple" style={{ width: "3cqw", height: "3cqw" }} strokeWidth={2.5} /></RoundBtn>
+
+        {/* menu lateral */}
+        {([["inventario", "🎒", "Inventário", 22.5], ["personalizar", "👕", "Personalizar", 37.5], ["jardim", "🌿", "Jardim", 52.5], ["animais", "🐾", "Animais", 65]] as const).map(([id, icon, label, top]) => (
+          <button key={id} onClick={() => setPanel(id)} className="absolute left-[1.3%] flex flex-col items-center justify-center rounded-[1.3cqw] border-[0.2cqw] border-ui-border bg-ui-panel shadow-ui transition-transform hover:scale-105 active:scale-95" style={{ top: `${top}%`, width: "6.6cqw", height: "7cqw" }}>
+            <span style={{ fontSize: "3.3cqw", lineHeight: 1 }}>{icon}</span>
+            <span className="mt-[0.2cqw] font-extrabold text-ui-ink" style={{ fontSize: "1cqw" }}>{label}</span>
+          </button>
+        ))}
+
+        {/* joystick */}
+        <div ref={joyBase} className="absolute bottom-[6%] left-[5%] touch-none rounded-full border-[0.2cqw] border-ui-cream/70 bg-ui-cream/30" style={{ width: "10.5cqw", height: "10.5cqw" }}
+          onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); onJoy(e); }} onPointerMove={(e) => { if (e.buttons) onJoy(e); }} onPointerUp={endJoy} onPointerCancel={endJoy}>
+          <ChevronUp className="absolute left-1/2 top-[3%] -translate-x-1/2 text-ui-cream" style={{ width: "1.8cqw", height: "1.8cqw" }} />
+          <ChevronDown className="absolute bottom-[3%] left-1/2 -translate-x-1/2 text-ui-cream" style={{ width: "1.8cqw", height: "1.8cqw" }} />
+          <ChevronLeft className="absolute left-[3%] top-1/2 -translate-y-1/2 text-ui-cream" style={{ width: "1.8cqw", height: "1.8cqw" }} />
+          <ChevronRight className="absolute right-[3%] top-1/2 -translate-y-1/2 text-ui-cream" style={{ width: "1.8cqw", height: "1.8cqw" }} />
+          <div className="absolute left-1/2 top-1/2 rounded-full border-[0.15cqw] border-ui-cream bg-ui-cream/60 shadow-ui" style={{ width: "4.6cqw", height: "4.6cqw", transform: `translate(calc(-50% + ${knob.x}%), calc(-50% + ${knob.y}%))` }} />
+        </div>
+
+        {/* barra de ferramentas */}
+        <div className="absolute bottom-[2.5%] left-1/2 flex -translate-x-[45%] gap-[0.5cqw] rounded-[1.2cqw] border-[0.2cqw] border-ui-border bg-ui-panel/95 p-[0.5cqw] shadow-ui">
+          {TOOLS.map((t, i) => (
+            <button key={t.id} aria-label={t.label} title={`${t.label} (${i + 1})`} onClick={() => (t.id === "mais" ? setPanel("mais") : setTool(t.id))}
+              className={`flex items-center justify-center rounded-[0.9cqw] transition-all ${tool === t.id ? "bg-ui-selected ring-[0.2cqw] ring-ui-sun" : "bg-ui-slot hover:bg-ui-selected/60"}`}
+              style={{ width: "5.4cqw", height: "5cqw", fontSize: t.id === "mais" ? "1.6cqw" : "3cqw" }}>
+              <span className={t.id === "mais" ? "font-black tracking-widest text-ui-muted" : ""}>{t.icon}</span>
+            </button>
+          ))}
+        </div>
+
+        {/* ações */}
+        <RoundBtn className="right-[2.5%] top-[65%]" size={5} label="Magia" onClick={() => { setMagic((m) => !m); say(magic ? "A magia se acalmou" : "✨ Vagalumes mágicos! ✨"); }}><Sparkles className="fill-ui-sun/60 text-ui-purple" style={{ width: "3cqw", height: "3cqw" }} /></RoundBtn>
+        <RoundBtn className="bottom-[7%] right-[11.5%]" size={6.5} label="Interagir (E)" onClick={act}><Hand className="fill-ui-purple/80 text-ui-purple" style={{ width: "3.6cqw", height: "3.6cqw" }} /></RoundBtn>
+        <RoundBtn className="bottom-[8%] right-[1.8%]" size={7.5} label="Pular (Espaço)" onClick={doJump}><ArrowBigUp className="fill-ui-purple text-ui-purple" style={{ width: "4.6cqw", height: "4.6cqw" }} /></RoundBtn>
+
+        {toast && <div className="animate-pop absolute left-1/2 top-[14%] -translate-x-1/2 rounded-full border-[0.2cqw] border-ui-border bg-ui-panel px-[2cqw] py-[0.7cqw] font-extrabold text-ui-ink shadow-ui" style={{ fontSize: "1.3cqw" }}>{toast}</div>}
+
+        {panel && (
+          <div className="absolute inset-0 flex items-center justify-center bg-ui-dark/40" onClick={() => setPanel(null)}>
+            <div className="animate-pop relative rounded-[1.6cqw] border-[0.3cqw] border-ui-border bg-ui-panel p-[2cqw] text-ui-ink shadow-ui" style={{ width: "40cqw", fontSize: "1.3cqw" }} onClick={(e) => e.stopPropagation()}>
+              <button aria-label="Fechar" onClick={() => setPanel(null)} className="absolute right-[1cqw] top-[1cqw] rounded-full bg-ui-slot p-[0.4cqw]"><X style={{ width: "1.6cqw", height: "1.6cqw" }} /></button>
+              <PanelBody panel={panel} inv={inv} hue={hue} setHue={setHue} placed={placed} level={level} setTool={(t) => { setTool(t); setPanel(null); }} refill={() => { setInv((v) => ({ ...v, sementes: v.sementes + 5, flores: v.flores + 5, mudas: v.mudas + 1 })); say("Encomenda recebida! 📦"); setPanel(null); }} />
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function RoundBtn({ children, className, size, label, onClick }: { children: ReactNode; className: string; size: number; label: string; onClick: () => void }) {
+  return (
+    <button aria-label={label} title={label} onClick={onClick} className={`absolute flex items-center justify-center rounded-full border-[0.2cqw] border-ui-border bg-ui-panel shadow-ui transition-transform hover:scale-105 active:scale-90 ${className}`} style={{ width: `${size}cqw`, height: `${size}cqw` }}>
+      {children}
+    </button>
+  );
+}
+
+function PanelBody({ panel, inv, hue, setHue, placed, level, setTool, refill }: { panel: Exclude<Panel, null>; inv: Record<string, number>; hue: number; setHue: (h: number) => void; placed: Placed[]; level: number; setTool: (t: Tool) => void; refill: () => void }) {
+  const title = (t: string) => <h2 className="mb-[1cqw] font-black" style={{ fontSize: "2cqw" }}>{t}</h2>;
+  if (panel === "inventario") return <>{title("🎒 Inventário")}<div className="grid grid-cols-5 gap-[0.6cqw]">{([["🌼", "Sementes", inv["sementes"]], ["🌸", "Flores", inv["flores"]], ["🌳", "Mudas", inv["mudas"]], ["🪑", "Móveis", inv["moveis"]], ["💧", "Água", inv["agua"]]] as const).map(([i, n, q]) => <div key={n} className="flex flex-col items-center rounded-[0.8cqw] bg-ui-slot p-[0.6cqw]"><span style={{ fontSize: "2.6cqw" }}>{i}</span><span className="font-bold">{n}</span><span className="font-black text-ui-purple">x{q ?? 0}</span></div>)}</div><button onClick={refill} className="mt-[1.2cqw] w-full rounded-full bg-ui-pink py-[0.6cqw] font-black text-ui-ink">📦 Pedir mais suprimentos</button></>;
+  if (panel === "personalizar") return <>{title("👕 Personalizar")}<p className="mb-[0.8cqw]">Cor do suéter:</p><div className="flex gap-[0.8cqw]">{SWEATERS.map((h) => <button key={h} aria-label={`Cor ${h}`} onClick={() => setHue(h)} className={`rounded-full bg-ui-pink ${hue === h ? "ring-[0.3cqw] ring-ui-purple" : ""}`} style={{ width: "4cqw", height: "4cqw", filter: `hue-rotate(${h}deg)` }} />)}</div></>;
+  if (panel === "jardim") return <>{title("🌿 Jardim")}<p>Plantas no seu refúgio: <b>{placed.length}</b></p><p>Mudinhas crescendo: <b>{placed.filter((p) => p.icon === "🌱").length}</b></p><p className="mt-[0.8cqw] text-ui-muted">Dica: use as sementes na horta e regue com o regador. Encha o regador no lago!</p></>;
+  if (panel === "animais") return <>{title("🐾 Animais")}<div className="flex items-center gap-[1cqw] rounded-[0.8cqw] bg-ui-slot p-[0.8cqw]"><img src={catImg.url} alt="" className="pixelated" style={{ width: "5cqw" }} /><div><b>Biscoito</b><p>Felicidade: 💕💕💕💕🤍</p><p className="text-ui-muted">Chegue perto e use a mãozinha para fazer carinho.</p></div></div></>;
+  if (panel === "mais") return <>{title("Mais ferramentas")}<div className="grid grid-cols-3 gap-[0.6cqw]">{TOOLS.slice(0, 6).map((t) => <button key={t.id} onClick={() => setTool(t.id)} className="rounded-[0.8cqw] bg-ui-slot p-[0.6cqw]"><span style={{ fontSize: "2.4cqw" }}>{t.icon}</span><div className="font-bold">{t.label}</div></button>)}</div></>;
+  return <>{title("⚙️ Configurações")}<p>Nível atual: <b>{level}</b></p><p className="mt-[0.6cqw]"><b>Controles:</b> WASD / setas ou joystick para andar · E para interagir · Espaço para pular · 1–7 para ferramentas.</p></>;
+}
