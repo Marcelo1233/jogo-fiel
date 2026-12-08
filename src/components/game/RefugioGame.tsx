@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as RPE, type ReactNode } from "react";
 import { Settings, Calendar, Sun, Moon, Sparkles, Hand, ArrowBigUp, Heart, Pencil, X, ChevronUp, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import bg from "@/assets/refugio_cenario.png.asset.json";
-import girlImg from "@/assets/menina_sprite.png.asset.json";
+import girlSheet from "@/assets/menina_animacoes.png.asset.json";
+import catSheet from "@/assets/gato_animacoes.png.asset.json";
+import AnimatedSprite from "./AnimatedSprite";
+import { canPet, catFrame, directionFor, followCat, girlFrame, PET_DURATION, TURN_DURATION, type Direction } from "./animation";
 import catImg from "@/assets/gato_sprite.png.asset.json";
 import avatarImg from "@/assets/avatar_menina.png.asset.json";
 import { GARDEN, SPOTS, advanceClock, formatClock, inRect, isFree } from "./world";
@@ -22,7 +25,8 @@ const SWEATERS = [0, 60, 140, 200, 280];
 
 export default function RefugioGame() {
   const pos = useRef({ x: 49, y: 62 });
-  const cat = useRef({ x: 56, y: 62.5 });
+  const cat = useRef({ x: 59, y: 62.5 });
+  const motion = useRef({ direction: "down" as Direction, elapsed: 0, turnAt: -1000, petAt: -10000, catRest: 0, catMoving: false, catFlip: false });
   const keys = useRef(new Set<string>());
   const joy = useRef({ x: 0, y: 0 });
   const [, force] = useState(0);
@@ -72,24 +76,35 @@ export default function RefugioGame() {
     const loop = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
+      const m = motion.current;
+      m.elapsed += dt * 1000;
+      const petting = m.elapsed - m.petAt < PET_DURATION;
       const k = keys.current;
       let dx = joy.current.x + (k.has("arrowright") || k.has("d") ? 1 : 0) - (k.has("arrowleft") || k.has("a") ? 1 : 0);
       let dy = joy.current.y + (k.has("arrowdown") || k.has("s") ? 1 : 0) - (k.has("arrowup") || k.has("w") ? 1 : 0);
       const len = Math.hypot(dx, dy);
+      if (petting) { dx = 0; dy = 0; }
       if (len > 1) { dx /= len; dy /= len; }
       const p = pos.current;
+      const oldX = p.x, oldY = p.y;
       const sp = 14 * dt;
-      if (len > 0.1) {
+      if (len > 0.1 && !petting) {
+        const nextDirection = directionFor(dx, dy);
+        if (nextDirection !== m.direction) { m.direction = nextDirection; m.turnAt = m.elapsed; }
         const nx = p.x + dx * sp, ny = p.y + dy * sp * 1.6;
-        if (isFree(nx, p.y)) p.x = nx;
-        if (isFree(p.x, ny)) p.y = ny;
+        if (m.elapsed - m.turnAt >= TURN_DURATION) {
+          if (isFree(nx, p.y)) p.x = nx;
+          if (isFree(p.x, ny)) p.y = ny;
+        }
         if (Math.abs(dx) > 0.15) setFacing(dx > 0 ? 1 : -1);
       }
-      setWalking(len > 0.1);
+      setWalking(Math.hypot(p.x - oldX, p.y - oldY) > 0.001);
       const c = cat.current;
-      const tx = p.x + 6 * (p.x > c.x ? -1 : 1) * 0.0 + (p.x > c.x ? -5 : 5), ty = p.y + 0.5;
-      const d = Math.hypot(tx - c.x, (ty - c.y) / 1.6);
-      if (d > 1.5) { c.x += ((tx - c.x) / d) * Math.min(d, 11 * dt); c.y += ((ty - c.y) / d) * Math.min(d, 11 * dt) * 1.6; }
+      const nextCat = followCat(c, p, dt, petting);
+      m.catMoving = nextCat.moving;
+      m.catRest = nextCat.moving ? 0 : m.catRest + dt * 1000;
+      if (Math.abs(nextCat.x - c.x) > 0.001) m.catFlip = nextCat.x < c.x;
+      c.x = nextCat.x; c.y = nextCat.y;
       force((n) => n + 1);
       raf = requestAnimationFrame(loop);
     };
@@ -103,9 +118,11 @@ export default function RefugioGame() {
       else keys.current.add(key);
     };
     const up = (e: KeyboardEvent) => keys.current.delete(e.key.toLowerCase());
+    const blur = () => { keys.current.clear(); joy.current = { x: 0, y: 0 }; setKnob({ x: 0, y: 0 }); };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
-    return () => { cancelAnimationFrame(raf); window.removeEventListener("keydown", down); window.removeEventListener("keyup", up); };
+    window.addEventListener("blur", blur);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener("keydown", down); window.removeEventListener("keyup", up); window.removeEventListener("blur", blur); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -120,7 +137,15 @@ export default function RefugioGame() {
 
   actRef.current = () => {
     const p = pos.current, c = cat.current;
-    if (Math.hypot(p.x - c.x, (p.y - c.y) / 1.6) < 8) { pop(c.x, c.y - 9, "💕"); say("Você fez carinho no gatinho! Miau~ 🐱"); gain(4); return; }
+    const m = motion.current;
+    if (m.elapsed - m.petAt < PET_DURATION) return;
+    if (canPet(p, c)) {
+      m.petAt = m.elapsed;
+      m.direction = c.x < p.x ? "left" : "right";
+      setFacing(c.x < p.x ? -1 : 1);
+      m.catFlip = c.x > p.x;
+      pop(c.x, c.y - 9, "💕"); say("Você fez carinho no gatinho! Miau~ 🐱"); gain(4); return;
+    }
     const spot = SPOTS.find((s) => Math.hypot(p.x - s.x, (p.y - s.y) / 1.6) < 7);
     if (spot && tool !== "flor" && tool !== "arvore" && tool !== "movel") { say(spot.text); gain(2); return; }
     const garden = inRect(p.x, p.y, GARDEN);
@@ -176,10 +201,14 @@ export default function RefugioGame() {
   const night = hour >= 19 || hour < 6;
   const dusk = Math.max(0, Math.min(1, hour < 12 ? (6 - hour) / 2 + (hour < 4 ? 1 : 0) : (hour - 16) / 4));
   const p = pos.current, c = cat.current;
+  const m = motion.current;
+  const petElapsed = m.elapsed - m.petAt < PET_DURATION ? m.elapsed - m.petAt : null;
+  const turnElapsed = m.elapsed - m.turnAt < TURN_DURATION ? m.elapsed - m.turnAt : null;
+  const girlFlip = m.direction === "left";
   const entities = [
     ...placed.map((i) => ({ key: `p${i.id}`, y: i.y, node: <span className="absolute -translate-x-1/2 -translate-y-full select-none" style={{ left: `${i.x}%`, top: `${i.y}%`, fontSize: `${i.size}cqw`, lineHeight: 1 }}>{i.icon}</span> })),
-    { key: "cat", y: c.y, node: <img src={catImg.url} alt="Gatinho" className="pixelated absolute -translate-x-1/2 -translate-y-full" style={{ left: `${c.x}%`, top: `${c.y}%`, width: "4.8cqw", transform: `translate(-50%,-100%) scaleX(${p.x < c.x ? -1 : 1})` }} draggable={false} /> },
-    { key: "girl", y: p.y, node: <img src={girlImg.url} alt="Personagem" className={`pixelated absolute ${walking ? "animate-bob" : ""}`} style={{ left: `${p.x}%`, top: `${p.y}%`, width: "5.2cqw", transform: `translate(-50%,calc(-100% - ${jump ? 2.5 : 0}cqw)) scaleX(${facing})`, transition: "transform 180ms ease-out", filter: `hue-rotate(${hue}deg)` }} draggable={false} /> },
+    { key: "cat", y: c.y, node: <AnimatedSprite url={catSheet.url} frame={catFrame(m.catMoving, m.elapsed, m.catRest, petElapsed)} rows={3} label={petElapsed !== null ? "Gatinho recebendo carinho" : m.catMoving ? "Gatinho andando" : "Gatinho descansando"} x={c.x} y={c.y} width={5.8} height={5.8} flip={m.catFlip} /> },
+    { key: "girl", y: p.y, node: <AnimatedSprite url={girlSheet.url} frame={girlFrame(m.direction, walking, m.elapsed, turnElapsed, petElapsed)} rows={4} label={petElapsed !== null ? "Personagem fazendo carinho" : "Personagem"} x={petElapsed !== null ? c.x + (c.x < p.x ? 4 : -4) : p.x} y={petElapsed !== null ? c.y : p.y} width={9.5} height={9.5} flip={girlFlip} lift={jump ? 2.5 : 0} hue={hue} /> },
   ].sort((a, b) => a.y - b.y);
 
   return (
