@@ -33,3 +33,4 @@ use the editor.
 - The game scene is one 16:9 stage sized with container query units (cqw) so the HUD stays aligned with the background art at any screen size.
 - Walkable areas and the game clock live in src/components/game/world.ts as plain functions so they stay testable (src/test/world.test.ts).
 - Frame selection and cat follow spacing live in game/animation.ts as pure tested functions; AnimatedSprite renders aligned four-column atlases to avoid whole-image bobbing.
+- Swing reachability and walking speed belong to world.ts; swing frame timing is pure logic in swing.ts so the yellow hand and interaction share one reach check.

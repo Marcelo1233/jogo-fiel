@@ -12,7 +12,14 @@ export const BLOCKED: Rect[] = [
   [52.3, 80, 100, 100], // river right of the bridge
 ];
 
-export const isFree = (x: number, y: number) =>
+export const WALK_SPEED = 9;
+export const SWING = { x: 77, y: 37 };
+export const nearSwing = (x: number, y: number) => Math.hypot(x - SWING.x, (y - SWING.y) / 1.6) <= 4;
+// A narrow grassy approach beside the tree; the pond remains blocked.
+const swingPath = (x: number, y: number) =>
+  (x >= 65 && x <= 70 && y >= 35 && y <= 46) ||
+  (x >= 65 && x <= 80 && y >= 35 && y <= 40.5);
+export const isFree = (x: number, y: number) => swingPath(x, y) ||
   x > 1 && x < 99 && y > 1 && y < 99 && !BLOCKED.some(([a, b, c, d]) => x > a && x < c && y > b && y < d);
 
 export const GARDEN: Rect = [12, 47, 37.5, 68.5];
@@ -21,7 +28,7 @@ export const inRect = (x: number, y: number, [a, b, c, d]: Rect) => x >= a && x 
 export const SPOTS = [
   { x: 60, y: 47, label: "Caixa de correio", text: "Uma cartinha! \"Bem-vinda ao seu refúgio 💌\"" },
   { x: 34, y: 37, label: "Banco", text: "Você descansa um pouquinho no banco. Que paz… ☁️" },
-  { x: 74.5, y: 37, label: "Balanço", text: "Wiii! Você balança sob a grande árvore 🌳" },
+  { ...SWING, label: "Balanço", text: "Wiii! Você balança sob a grande árvore 🌳" },
   { x: 70, y: 62, label: "Piquenique", text: "Hmm, um lanchinho da cesta! +5 energia 🧺" },
   { x: 53, y: 45, label: "Casa", text: "A porta de coração está trancada… por enquanto 💜" },
   { x: 25, y: 46, label: "Estufa", text: "As mudinhas da estufa estão crescendo bem 🌿" },

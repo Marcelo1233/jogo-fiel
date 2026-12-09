@@ -1,7 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { advanceClock, formatClock, isFree } from "../components/game/world";
+import { advanceClock, formatClock, isFree, nearSwing, WALK_SPEED } from "../components/game/world";
 
 describe("world", () => {
+  it("uses a gentler walking speed", () => {
+    expect(WALK_SPEED).toBe(9);
+  });
+  it("allows a continuous grassy path to the swing without opening the pond", () => {
+    for (let y = 62; y >= 38; y--) expect(isFree(67, y)).toBe(true);
+    for (let x = 67; x <= 77; x++) expect(isFree(x, 38)).toBe(true);
+    expect(isFree(77, 50)).toBe(false);
+    expect(isFree(55, 30)).toBe(false);
+  });
+  it("enables the swing hand only within reach", () => {
+    expect(nearSwing(77, 38)).toBe(true);
+    expect(nearSwing(67, 38)).toBe(false);
+  });
   it("starts at Qui, 24 16:20", () => {
     expect(formatClock({ min: 980, day: 4, date: 24 })).toEqual({ time: "16:20", date: "Qui, 24" });
   });

@@ -1,4 +1,4 @@
 # Tarefas
-- [x] Criar e conferir quadros da menina e do gato.
-- [x] Integrar passos, viradas, descanso e carinho; afastar o gato.
-- [x] Testar movimentos e interações.
+- [ ] Reduzir caminhada e liberar caminho até o balanço.
+- [ ] Criar e integrar quadros do balanço e mão amarela.
+- [ ] Conferir subida, movimento e saída no jogo.
