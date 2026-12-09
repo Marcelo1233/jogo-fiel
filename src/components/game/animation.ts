@@ -27,7 +27,7 @@ export function girlFrame(direction: Direction, moving: boolean, elapsed: number
   if (petting !== null) return 14 + Math.floor(petting / 180) % 2;
   if (turning !== null && turning < TURN_DURATION) return turning < 90 ? 12 : 13;
   const row = direction === 'up' ? 2 : direction === 'down' ? 1 : 0;
-  return moving ? row * 4 + Math.floor(elapsed / 120) % 4 : direction === 'down' ? 12 : row * 4 + 1;
+  return moving ? row * 4 + Math.floor(elapsed / 120) % 4 : 12;
 }
 export function catFrame(moving: boolean, elapsed: number, resting: number, petting: number | null) {
   if (petting !== null) return 8 + Math.floor(petting / 160) % 4;

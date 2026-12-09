@@ -13,6 +13,13 @@ describe('character animation', () => {
     expect(girlFrame('right', true, 0, 100, null)).toBe(13);
     expect(girlFrame('right', true, 240, 180, null)).toBe(2);
   });
+  it('returns to the neutral standing pose after walking in every direction', () => {
+    for (const direction of ['up', 'down', 'left', 'right'] as const) {
+      for (const elapsed of [0, 120, 240, 360, 1200]) {
+        expect(girlFrame(direction, false, elapsed, null, null)).toBe(12);
+      }
+    }
+  });
   it('cycles cat steps then lowers into a seated pose after resting', () => {
     expect([0,110,220,330].map(t => catFrame(true,t,0,null))).toEqual([0,1,2,3]);
     expect(catFrame(false,0,0,null)).toBe(4);
