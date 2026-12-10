@@ -115,7 +115,7 @@ export default function RefugioGame() {
     const down = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
       if (key.startsWith("arrow") || key === " ") e.preventDefault();
-      if (key === "e" || key === "enter") act();
+      if (key === "e" || key === "enter") { if (!e.repeat) act(); }
       else if (key === " ") doJump();
       else if (/^[1-7]$/.test(key)) { const t = TOOLS[Number(key) - 1]; if (t) setTool(t.id); }
       else keys.current.add(key);
