@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as RPE, type ReactNode } from "react";
 import { Settings, Calendar, Sun, Moon, Sparkles, Hand, ArrowBigUp, Heart, Pencil, X, ChevronUp, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import bg from "@/assets/refugio_balanco_livre.png.asset.json";
+import originalBg from "@/assets/refugio_cenario.png.asset.json";
 import swingSheet from "@/assets/menina_balanco.png.asset.json";
 import { swingFrame, swingOffset } from "./swing";
 import girlSheet from "@/assets/menina_animacoes.png.asset.json";
@@ -232,11 +233,10 @@ export default function RefugioGame() {
   return (
     <div className="flex h-dvh w-full items-center justify-center overflow-hidden bg-game-letterbox">
       <div className="relative aspect-video w-full max-h-dvh overflow-hidden font-game" style={{ maxWidth: "calc(100dvh * 16 / 9)", containerType: "inline-size" }}>
-        <img src={bg.url} alt="Refúgio aconchegante ao entardecer" className="pixelated absolute inset-0 h-full w-full" draggable={false} fetchPriority="high" />
-        <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 100 56.25" aria-hidden="true">
+        <img src={swinging ? bg.url : originalBg.url} alt="Refúgio aconchegante ao entardecer" className="pixelated absolute inset-0 h-full w-full" draggable={false} fetchPriority="high" />
+        {swinging && <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 100 56.25" aria-hidden="true">
           {[74.8, 78.6].map((x) => <line key={x} x1={x} y1={13.2} x2={x + (swinging ? offset.x : 0)} y2={(swinging ? 33.5 + offset.y : 36) * 0.5625} stroke="var(--ui-border)" strokeWidth="0.32" />)}
-          {!swinging && <rect x="74.2" y="20.1" width="5" height="0.8" rx="0.2" fill="var(--ui-border)" />}
-        </svg>
+        </svg>}
         <div className="absolute inset-0">{entities.map((e) => <div key={e.key}>{e.node}</div>)}</div>
         {fx.map((f) => <span key={f.id} className="animate-float-up pointer-events-none absolute -translate-x-1/2" style={{ left: `${f.x}%`, top: `${f.y}%`, fontSize: "2.4cqw" }}>{f.t}</span>)}
         {/* light */}
