@@ -1,7 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { advanceClock, formatClock, isFree, nearMailbox, nearSwing, WALK_SPEED } from "../components/game/world";
+import { advanceClock, formatClock, HOUSE_ENTRY, isFree, isIndoorFree, nearHouse, nearHouseExit, nearMailbox, nearSwing, WALK_SPEED } from "../components/game/world";
 
 describe("world", () => {
+  it("allows entering the house only near its front door", () => {
+    expect(isFree(53, 48)).toBe(true);
+    expect(nearHouse(53, 48)).toBe(true);
+    expect(nearHouse(49, 62)).toBe(false);
+    expect(nearHouse(60, 47)).toBe(false);
+  });
+  it("provides a walkable indoor entrance and an exit within reach", () => {
+    expect(isIndoorFree(HOUSE_ENTRY.x, HOUSE_ENTRY.y)).toBe(true);
+    expect(nearHouseExit(HOUSE_ENTRY.x, HOUSE_ENTRY.y)).toBe(true);
+    for (let y = 45; y <= 78; y++) expect(isIndoorFree(51, y)).toBe(true);
+    expect(nearHouseExit(51, 60)).toBe(false);
+  });
+  it("blocks indoor furniture and exterior space", () => {
+    expect(isIndoorFree(30, 25)).toBe(false);
+    expect(isIndoorFree(48, 25)).toBe(false);
+    expect(isIndoorFree(70, 60)).toBe(false);
+    expect(isIndoorFree(85, 60)).toBe(false);
+    expect(isIndoorFree(51, 90)).toBe(false);
+  });
   it("enables opening the mailbox only when the character is within reach", () => {
     expect(isFree(60, 50)).toBe(true);
     expect(nearMailbox(60, 50)).toBe(true);

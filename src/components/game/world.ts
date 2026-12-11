@@ -13,6 +13,23 @@ export const BLOCKED: Rect[] = [
 ];
 
 export const WALK_SPEED = 9;
+export const HOUSE = { x: 53, y: 45 };
+export const HOUSE_ENTRY = { x: 51, y: 78 };
+export const HOUSE_EXIT = { x: 51, y: 82 };
+export const nearHouse = (x: number, y: number) => Math.hypot(x - HOUSE.x, (y - HOUSE.y) / 1.6) <= 4;
+export const nearHouseExit = (x: number, y: number) => Math.hypot(x - HOUSE_EXIT.x, (y - HOUSE_EXIT.y) / 1.6) <= 4;
+const INDOOR_BLOCKED: Rect[] = [
+  [13, 0, 40, 41], // bedroom furniture and walls
+  [40, 0, 57, 40], // bathroom
+  [57, 0, 89, 33], // kitchen counters
+  [65, 32, 78, 45], // dining table
+  [13, 42, 40, 65], // television, bookcase and sofa
+  [24, 65, 34, 75], // coffee table
+  [64, 45, 81, 78], // office
+  [81, 39, 92, 82], // staircase
+];
+export const isIndoorFree = (x: number, y: number) =>
+  x > 14 && x < 89 && y > 32 && y < 79 && !INDOOR_BLOCKED.some(([a, b, c, d]) => x > a && x < c && y > b && y < d);
 export const MAILBOX = { x: 60, y: 47 };
 export const nearMailbox = (x: number, y: number) => Math.hypot(x - MAILBOX.x, (y - MAILBOX.y) / 1.6) <= 4;
 export const SWING = { x: 77, y: 37 };
@@ -32,7 +49,7 @@ export const SPOTS = [
   { x: 34, y: 37, label: "Banco", text: "Você descansa um pouquinho no banco. Que paz… ☁️" },
   { ...SWING, label: "Balanço", text: "Wiii! Você balança sob a grande árvore 🌳" },
   { x: 70, y: 62, label: "Piquenique", text: "Hmm, um lanchinho da cesta! +5 energia 🧺" },
-  { x: 53, y: 45, label: "Casa", text: "A porta de coração está trancada… por enquanto 💜" },
+  { ...HOUSE, label: "Casa", text: "Seu cantinho aconchegante 💜" },
   { x: 25, y: 46, label: "Estufa", text: "As mudinhas da estufa estão crescendo bem 🌿" },
 ];
 
