@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { advanceClock, formatClock, isFree, nearSwing, WALK_SPEED } from "../components/game/world";
+import { advanceClock, formatClock, isFree, nearMailbox, nearSwing, WALK_SPEED } from "../components/game/world";
 
 describe("world", () => {
+  it("enables opening the mailbox only when the character is within reach", () => {
+    expect(isFree(60, 50)).toBe(true);
+    expect(nearMailbox(60, 50)).toBe(true);
+    expect(nearMailbox(64, 47)).toBe(true);
+    expect(nearMailbox(65, 47)).toBe(false);
+    expect(nearMailbox(49, 62)).toBe(false);
+  });
   it("uses a gentler walking speed", () => {
     expect(WALK_SPEED).toBe(9);
   });

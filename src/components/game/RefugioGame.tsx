@@ -7,10 +7,11 @@ import { swingFrame, swingOffset } from "./swing";
 import girlSheet from "@/assets/menina_animacoes.png.asset.json";
 import catSheet from "@/assets/gato_animacoes.png.asset.json";
 import AnimatedSprite from "./AnimatedSprite";
+import Mailbox from "./Mailbox";
 import { canPet, catFrame, directionFor, followCat, girlFrame, PET_DURATION, TURN_DURATION, type Direction } from "./animation";
 import catImg from "@/assets/gato_sprite.png.asset.json";
 import avatarImg from "@/assets/avatar_menina.png.asset.json";
-import { GARDEN, SPOTS, SWING, WALK_SPEED, nearSwing, advanceClock, formatClock, inRect, isFree } from "./world";
+import { GARDEN, SPOTS, SWING, WALK_SPEED, nearMailbox, nearSwing, advanceClock, formatClock, inRect, isFree } from "./world";
 
 type Tool = "regador" | "sementes" | "pa" | "arvore" | "flor" | "movel" | "mais";
 const TOOLS: { id: Tool; icon: string; label: string }[] = [
@@ -23,7 +24,7 @@ const TOOLS: { id: Tool; icon: string; label: string }[] = [
   { id: "mais", icon: "•••", label: "Mais" },
 ];
 type Placed = { id: number; x: number; y: number; icon: string; size: number };
-type Panel = null | "inventario" | "personalizar" | "jardim" | "animais" | "config" | "mais";
+type Panel = null | "inventario" | "personalizar" | "jardim" | "animais" | "config" | "mais" | "correio";
 const SWEATERS = [0, 60, 140, 200, 280];
 
 export default function RefugioGame() {
@@ -45,6 +46,8 @@ export default function RefugioGame() {
   const [fx, setFx] = useState<{ id: number; x: number; y: number; t: string }[]>([]);
   const [toast, setToast] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
+  const mailboxOpen = useRef(false);
+  mailboxOpen.current = panel === "correio";
   const [magic, setMagic] = useState(false);
   const [hue, setHue] = useState(0);
   const [inv, setInv] = useState({ sementes: 12, flores: 8, mudas: 3, moveis: 2, agua: 10 });
@@ -92,7 +95,7 @@ export default function RefugioGame() {
       const p = pos.current;
       const oldX = p.x, oldY = p.y;
       const sp = WALK_SPEED * dt;
-      if (len > 0.1 && !petting && swingAt.current === null) {
+      if (len > 0.1 && !petting && swingAt.current === null && !mailboxOpen.current) {
         const nextDirection = directionFor(dx, dy);
         if (nextDirection !== m.direction) { m.direction = nextDirection; m.turnAt = m.elapsed; }
         const nx = p.x + dx * sp, ny = p.y + dy * sp * 1.6;
@@ -140,6 +143,7 @@ export default function RefugioGame() {
   function doJump() { if (swingAt.current !== null) return; setJump(true); window.setTimeout(() => setJump(false), 380); }
 
   actRef.current = () => {
+    if (mailboxOpen.current) return;
     const p = pos.current, c = cat.current;
     const m = motion.current;
     if (swingAt.current !== null) {
@@ -153,6 +157,10 @@ export default function RefugioGame() {
       swingAt.current = m.elapsed;
       keys.current.clear(); endJoy(); setWalking(false);
       say("Wiii! Use a mão de novo para descer 🌳"); return;
+    }
+    if (nearMailbox(p.x, p.y)) {
+      keys.current.clear(); endJoy(); setWalking(false);
+      setPanel("correio"); return;
     }
     if (canPet(p, c)) {
       m.petAt = m.elapsed;
@@ -223,7 +231,9 @@ export default function RefugioGame() {
   const swinging = swingAt.current !== null;
   const swingElapsed = swinging ? m.elapsed - (swingAt.current ?? m.elapsed) : 0;
   const offset = swingOffset(swingElapsed);
-  const handReady = swinging || nearSwing(p.x, p.y);
+  const swingReady = nearSwing(p.x, p.y);
+  const mailboxReady = nearMailbox(p.x, p.y);
+  const handReady = swinging || swingReady || mailboxReady;
   const entities = [
     ...placed.map((i) => ({ key: `p${i.id}`, y: i.y, node: <span className="absolute -translate-x-1/2 -translate-y-full select-none" style={{ left: `${i.x}%`, top: `${i.y}%`, fontSize: `${i.size}cqw`, lineHeight: 1 }}>{i.icon}</span> })),
     { key: "cat", y: c.y, node: <AnimatedSprite url={catSheet.url} frame={catFrame(m.catMoving, m.elapsed, m.catRest, petElapsed)} rows={3} label={petElapsed !== null ? "Gatinho recebendo carinho" : m.catMoving ? "Gatinho andando" : "Gatinho descansando"} x={c.x} y={c.y} width={5.8} height={5.8} flip={m.catFlip} /> },
@@ -301,7 +311,7 @@ export default function RefugioGame() {
 
         {/* ações */}
         <RoundBtn className="right-[2.5%] top-[65%]" size={5} label="Magia" onClick={() => { setMagic((m) => !m); say(magic ? "A magia se acalmou" : "✨ Vagalumes mágicos! ✨"); }}><Sparkles className="fill-ui-sun/60 text-ui-purple" style={{ width: "3cqw", height: "3cqw" }} /></RoundBtn>
-        <RoundBtn className="bottom-[7%] right-[11.5%]" size={6.5} label={swinging ? "Descer do balanço (E)" : handReady ? "Usar balanço (E)" : "Interagir (E)"} onClick={act}><Hand className={handReady ? "fill-ui-sun text-ui-sun" : "fill-ui-purple/80 text-ui-purple"} style={{ width: "3.6cqw", height: "3.6cqw" }} /></RoundBtn>
+        <RoundBtn className="bottom-[7%] right-[11.5%]" size={6.5} label={swinging ? "Descer do balanço (E)" : swingReady ? "Usar balanço (E)" : mailboxReady ? "Abrir caixa de correio (E)" : "Interagir (E)"} onClick={act}><Hand className={handReady ? "fill-ui-sun text-ui-sun" : "fill-ui-purple/80 text-ui-purple"} style={{ width: "3.6cqw", height: "3.6cqw" }} /></RoundBtn>
         <RoundBtn className="bottom-[8%] right-[1.8%]" size={7.5} label="Pular (Espaço)" onClick={doJump}><ArrowBigUp className="fill-ui-purple text-ui-purple" style={{ width: "4.6cqw", height: "4.6cqw" }} /></RoundBtn>
 
         {toast && <div className="animate-pop absolute left-1/2 top-[14%] -translate-x-1/2 rounded-full border-[0.2cqw] border-ui-border bg-ui-panel px-[2cqw] py-[0.7cqw] font-extrabold text-ui-ink shadow-ui" style={{ fontSize: "1.3cqw" }}>{toast}</div>}
@@ -328,6 +338,7 @@ function RoundBtn({ children, className, size, label, onClick }: { children: Rea
 }
 
 function PanelBody({ panel, inv, hue, setHue, placed, level, setTool, refill }: { panel: Exclude<Panel, null>; inv: Record<string, number>; hue: number; setHue: (h: number) => void; placed: Placed[]; level: number; setTool: (t: Tool) => void; refill: () => void }) {
+  if (panel === "correio") return <Mailbox />;
   const title = (t: string) => <h2 className="mb-[1cqw] font-black" style={{ fontSize: "2cqw" }}>{t}</h2>;
   if (panel === "inventario") return <>{title("🎒 Inventário")}<div className="grid grid-cols-5 gap-[0.6cqw]">{([["🌼", "Sementes", inv["sementes"]], ["🌸", "Flores", inv["flores"]], ["🌳", "Mudas", inv["mudas"]], ["🪑", "Móveis", inv["moveis"]], ["💧", "Água", inv["agua"]]] as const).map(([i, n, q]) => <div key={n} className="flex flex-col items-center rounded-[0.8cqw] bg-ui-slot p-[0.6cqw]"><span style={{ fontSize: "2.6cqw" }}>{i}</span><span className="font-bold">{n}</span><span className="font-black text-ui-purple">x{q ?? 0}</span></div>)}</div><button onClick={refill} className="mt-[1.2cqw] w-full rounded-full bg-ui-pink py-[0.6cqw] font-black text-ui-ink">📦 Pedir mais suprimentos</button></>;
   if (panel === "personalizar") return <>{title("👕 Personalizar")}<p className="mb-[0.8cqw]">Cor do suéter:</p><div className="flex gap-[0.8cqw]">{SWEATERS.map((h) => <button key={h} aria-label={`Cor ${h}`} onClick={() => setHue(h)} className={`rounded-full bg-ui-pink ${hue === h ? "ring-[0.3cqw] ring-ui-purple" : ""}`} style={{ width: "4cqw", height: "4cqw", filter: `hue-rotate(${h}deg)` }} />)}</div></>;

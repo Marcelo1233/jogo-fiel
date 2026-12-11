@@ -13,6 +13,8 @@ export const BLOCKED: Rect[] = [
 ];
 
 export const WALK_SPEED = 9;
+export const MAILBOX = { x: 60, y: 47 };
+export const nearMailbox = (x: number, y: number) => Math.hypot(x - MAILBOX.x, (y - MAILBOX.y) / 1.6) <= 4;
 export const SWING = { x: 77, y: 37 };
 export const nearSwing = (x: number, y: number) => Math.hypot(x - SWING.x, (y - SWING.y) / 1.6) <= 4;
 // A narrow grassy approach beside the tree; the pond remains blocked.
@@ -26,7 +28,7 @@ export const GARDEN: Rect = [12, 47, 37.5, 68.5];
 export const inRect = (x: number, y: number, [a, b, c, d]: Rect) => x >= a && x <= c && y >= b && y <= d;
 
 export const SPOTS = [
-  { x: 60, y: 47, label: "Caixa de correio", text: "Uma cartinha! \"Bem-vinda ao seu refúgio 💌\"" },
+  { ...MAILBOX, label: "Caixa de correio", text: "Uma cartinha! \"Bem-vinda ao seu refúgio 💌\"" },
   { x: 34, y: 37, label: "Banco", text: "Você descansa um pouquinho no banco. Que paz… ☁️" },
   { ...SWING, label: "Balanço", text: "Wiii! Você balança sob a grande árvore 🌳" },
   { x: 70, y: 62, label: "Piquenique", text: "Hmm, um lanchinho da cesta! +5 energia 🧺" },
