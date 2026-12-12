@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { advanceClock, formatClock, HOUSE_ENTRY, isFree, isIndoorFree, nearHouse, nearHouseExit, nearMailbox, nearSwing, WALK_SPEED } from "../components/game/world";
+import { GREENHOUSE_ENTRY, isGreenhouseFree, nearGreenhouse, nearGreenhouseExit, advanceClock, formatClock, HOUSE_ENTRY, isFree, isIndoorFree, nearHouse, nearHouseExit, nearMailbox, nearSwing, WALK_SPEED } from "../components/game/world";
 
 describe("world", () => {
   it("allows entering the house only near its front door", () => {
@@ -20,6 +20,17 @@ describe("world", () => {
     expect(isIndoorFree(70, 60)).toBe(false);
     expect(isIndoorFree(85, 60)).toBe(false);
     expect(isIndoorFree(51, 90)).toBe(false);
+  });
+  it("enters the greenhouse at its door and walks the centre path", () => {
+    expect(isFree(25, 48)).toBe(true);
+    expect(nearGreenhouse(25, 48)).toBe(true);
+    expect(nearGreenhouse(40, 55)).toBe(false);
+    expect(isGreenhouseFree(GREENHOUSE_ENTRY.x, GREENHOUSE_ENTRY.y)).toBe(true);
+    for (let y = 57; y <= 85; y++) expect(isGreenhouseFree(50, y)).toBe(true);
+    expect(nearGreenhouseExit(50, 86)).toBe(true);
+    expect(nearGreenhouseExit(50, 70)).toBe(false);
+    expect(isGreenhouseFree(37, 72)).toBe(false);
+    expect(isGreenhouseFree(65, 72)).toBe(false);
   });
   it("enables opening the mailbox only when the character is within reach", () => {
     expect(isFree(60, 50)).toBe(true);

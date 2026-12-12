@@ -3,6 +3,7 @@ import { Settings, Calendar, Sun, Moon, Sparkles, Hand, ArrowBigUp, Heart, Penci
 import bg from "@/assets/refugio_balanco_livre.png.asset.json";
 import originalBg from "@/assets/refugio_cenario.png.asset.json";
 import houseBg from "@/assets/casa_interior.png.asset.json";
+import greenhouseBg from "@/assets/estufa_interior.png.asset.json";
 import swingSheet from "@/assets/menina_balanco.png.asset.json";
 import { swingFrame, swingOffset } from "./swing";
 import girlSheet from "@/assets/menina_animacoes.png.asset.json";
@@ -12,7 +13,7 @@ import Mailbox from "./Mailbox";
 import { canPet, catFrame, directionFor, followCat, girlFrame, PET_DURATION, TURN_DURATION, type Direction } from "./animation";
 import catImg from "@/assets/gato_sprite.png.asset.json";
 import avatarImg from "@/assets/avatar_menina.png.asset.json";
-import { GARDEN, HOUSE, HOUSE_ENTRY, SPOTS, SWING, WALK_SPEED, nearHouse, nearHouseExit, nearMailbox, nearSwing, advanceClock, formatClock, inRect, isFree, isIndoorFree } from "./world";
+import { GARDEN, HOUSE, HOUSE_ENTRY, SPOTS, SWING, WALK_SPEED, nearHouse, nearHouseExit, GREENHOUSE, GREENHOUSE_ENTRY, nearGreenhouse, nearGreenhouseExit, isGreenhouseFree, nearMailbox, nearSwing, advanceClock, formatClock, inRect, isFree, isIndoorFree } from "./world";
 
 type Tool = "regador" | "sementes" | "pa" | "arvore" | "flor" | "movel" | "mais";
 const TOOLS: { id: Tool; icon: string; label: string }[] = [
@@ -31,7 +32,7 @@ const SWEATERS = [0, 60, 140, 200, 280];
 export default function RefugioGame() {
   const pos = useRef({ x: 49, y: 62 });
   const cat = useRef({ x: 59, y: 62.5 });
-  const scene = useRef<"garden" | "house">("garden");
+  const scene = useRef<"garden" | "house" | "greenhouse">("garden");
   const swingAt = useRef<number | null>(null);
   const motion = useRef({ direction: "down" as Direction, elapsed: 0, turnAt: -1000, petAt: -10000, catRest: 0, catMoving: false, catFlip: false });
   const keys = useRef(new Set<string>());
@@ -102,7 +103,7 @@ export default function RefugioGame() {
         if (nextDirection !== m.direction) { m.direction = nextDirection; m.turnAt = m.elapsed; }
         const nx = p.x + dx * sp, ny = p.y + dy * sp * 1.6;
         if (m.elapsed - m.turnAt >= TURN_DURATION) {
-          const free = scene.current === "house" ? isIndoorFree : isFree;
+          const free = scene.current === "house" ? isIndoorFree : scene.current === "greenhouse" ? isGreenhouseFree : isFree;
           if (free(nx, p.y)) p.x = nx;
           if (free(p.x, ny)) p.y = ny;
         }
@@ -111,7 +112,7 @@ export default function RefugioGame() {
       setWalking(Math.hypot(p.x - oldX, p.y - oldY) > 0.001);
       const c = cat.current;
       const nextCat = followCat(c, p, dt, petting || swingAt.current !== null);
-      if (scene.current === "house" && !isIndoorFree(nextCat.x, nextCat.y)) {
+      if ((scene.current === "house" && !isIndoorFree(nextCat.x, nextCat.y)) || (scene.current === "greenhouse" && !isGreenhouseFree(nextCat.x, nextCat.y))) {
         nextCat.x = c.x; nextCat.y = c.y; nextCat.moving = false;
       }
       m.catMoving = nextCat.moving;
@@ -159,20 +160,27 @@ export default function RefugioGame() {
       say("Você desceu do balanço 🌿"); return;
     }
     if (m.elapsed - m.petAt < PET_DURATION) return;
-    const changeScene = (inside: boolean) => {
-      scene.current = inside ? "house" : "garden";
-      p.x = inside ? HOUSE_ENTRY.x : HOUSE.x;
-      p.y = inside ? HOUSE_ENTRY.y : HOUSE.y + 5;
-      c.x = p.x + (inside ? 9 : 8); c.y = p.y;
+    const changeScene = (to: "garden" | "house" | "greenhouse") => {
+      const from = scene.current;
+      scene.current = to;
+      const at = to === "house" ? HOUSE_ENTRY : to === "greenhouse" ? GREENHOUSE_ENTRY : from === "greenhouse" ? { x: GREENHOUSE.x, y: GREENHOUSE.y + 5 } : { x: HOUSE.x, y: HOUSE.y + 5 };
+      p.x = at.x; p.y = at.y;
+      c.x = p.x + (to === "garden" ? 8 : 9); c.y = p.y;
       m.direction = "down"; m.turnAt = -1000; m.petAt = -10000;
       keys.current.clear(); endJoy(); setWalking(false); setJump(false); setFx([]);
-      say(inside ? "Bem-vinda à sua casinha 💜" : "De volta ao jardim 🌿");
+      say(to === "house" ? "Bem-vinda à sua casinha 💜" : to === "greenhouse" ? "Bem-vinda à estufa florida 🌸" : "De volta ao jardim 🌿");
     };
     if (scene.current === "garden" && nearHouse(p.x, p.y)) {
-      changeScene(true); return;
+      changeScene("house"); return;
+    }
+    if (scene.current === "garden" && nearGreenhouse(p.x, p.y)) {
+      changeScene("greenhouse"); return;
+    }
+    if (scene.current === "greenhouse" && nearGreenhouseExit(p.x, p.y)) {
+      changeScene("garden"); return;
     }
     if (scene.current === "house" && nearHouseExit(p.x, p.y)) {
-      changeScene(false); return;
+      changeScene("garden"); return;
     }
     if (scene.current === "garden" && nearSwing(p.x, p.y)) {
       swingAt.current = m.elapsed;
@@ -189,6 +197,9 @@ export default function RefugioGame() {
       setFacing(c.x < p.x ? -1 : 1);
       m.catFlip = c.x > p.x;
       pop(c.x, c.y - 9, "💕"); say("Você fez carinho no gatinho! Miau~ 🐱"); gain(4); return;
+    }
+    if (scene.current === "greenhouse") {
+      say("As flores da estufa estão lindas 🌸 Para sair, vá até a entrada de baixo."); return;
     }
     if (scene.current === "house") {
       say("Seu cantinho de paz 💜 Para sair, vá até a porta de baixo."); return;
@@ -255,11 +266,13 @@ export default function RefugioGame() {
   const swinging = swingAt.current !== null;
   const swingElapsed = swinging ? m.elapsed - (swingAt.current ?? m.elapsed) : 0;
   const offset = swingOffset(swingElapsed);
-  const indoors = scene.current === "house";
-  const houseReady = indoors ? nearHouseExit(p.x, p.y) : nearHouse(p.x, p.y);
+  const inGreenhouse = scene.current === "greenhouse";
+  const indoors = scene.current === "house" || inGreenhouse;
+  const greenhouseReady = inGreenhouse ? nearGreenhouseExit(p.x, p.y) : !indoors && nearGreenhouse(p.x, p.y);
+  const houseReady = scene.current === "house" ? nearHouseExit(p.x, p.y) : !indoors && nearHouse(p.x, p.y);
   const swingReady = !indoors && nearSwing(p.x, p.y);
   const mailboxReady = !indoors && nearMailbox(p.x, p.y);
-  const handReady = swinging || swingReady || mailboxReady || houseReady;
+  const handReady = swinging || swingReady || mailboxReady || houseReady || greenhouseReady;
   const entities = [
     ...(indoors ? [] : placed).map((i) => ({ key: `p${i.id}`, y: i.y, node: <span className="absolute -translate-x-1/2 -translate-y-full select-none" style={{ left: `${i.x}%`, top: `${i.y}%`, fontSize: `${i.size}cqw`, lineHeight: 1 }}>{i.icon}</span> })),
     { key: "cat", y: c.y, node: <AnimatedSprite url={catSheet.url} frame={catFrame(m.catMoving, m.elapsed, m.catRest, petElapsed)} rows={3} label={petElapsed !== null ? "Gatinho recebendo carinho" : m.catMoving ? "Gatinho andando" : "Gatinho descansando"} x={c.x} y={c.y} width={5.8} height={5.8} flip={m.catFlip} /> },
@@ -269,8 +282,9 @@ export default function RefugioGame() {
   return (
     <div className="flex h-dvh w-full items-center justify-center overflow-hidden bg-game-letterbox">
       <div className="relative aspect-video w-full max-h-dvh overflow-hidden font-game" style={{ maxWidth: "calc(100dvh * 16 / 9)", containerType: "inline-size" }}>
-        <img src={indoors ? houseBg.url : swinging ? bg.url : originalBg.url} alt={indoors ? "Interior da casinha aconchegante" : "Refúgio aconchegante ao entardecer"} width={1792} height={1008} className="pixelated absolute inset-0 h-full w-full" draggable={false} fetchPriority="high" />
-        {indoors && <div className="pointer-events-none absolute left-1/2 top-[2%] -translate-x-1/2 rounded-full border-[0.15cqw] border-ui-border bg-ui-panel/95 px-[1.4cqw] py-[0.5cqw] text-[1.4cqw] font-black text-ui-ink">🏡 Minha casinha</div>}
+        <img src={inGreenhouse ? greenhouseBg.url : indoors ? houseBg.url : swinging ? bg.url : originalBg.url} alt={inGreenhouse ? "Interior da estufa florida" : indoors ? "Interior da casinha aconchegante" : "Refúgio aconchegante ao entardecer"} width={1792} height={1008} className="pixelated absolute inset-0 h-full w-full" draggable={false} fetchPriority="high" />
+        {inGreenhouse && <div className="pointer-events-none absolute left-1/2 top-[2%] -translate-x-1/2 rounded-full border-[0.15cqw] border-ui-border bg-ui-panel/95 px-[1.4cqw] py-[0.5cqw] text-[1.4cqw] font-black text-ui-ink">🌸 Estufa florida</div>}
+        {indoors && !inGreenhouse && <div className="pointer-events-none absolute left-1/2 top-[2%] -translate-x-1/2 rounded-full border-[0.15cqw] border-ui-border bg-ui-panel/95 px-[1.4cqw] py-[0.5cqw] text-[1.4cqw] font-black text-ui-ink">🏡 Minha casinha</div>}
         {swinging && <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 100 56.25" aria-hidden="true">
           {[74.8, 78.6].map((x) => <line key={x} x1={x} y1={13.2} x2={x + offset.x} y2={(33.5 + offset.y) * 0.5625} stroke="var(--swing-rope)" strokeWidth="0.32" />)}
         </svg>}
@@ -338,7 +352,7 @@ export default function RefugioGame() {
 
         {/* ações */}
         <RoundBtn className="right-[2.5%] top-[65%]" size={5} label="Magia" onClick={() => { setMagic((m) => !m); say(magic ? "A magia se acalmou" : "✨ Vagalumes mágicos! ✨"); }}><Sparkles className="fill-ui-sun/60 text-ui-purple" style={{ width: "3cqw", height: "3cqw" }} /></RoundBtn>
-        <RoundBtn className="bottom-[7%] right-[11.5%]" size={6.5} label={swinging ? "Descer do balanço (E)" : houseReady ? indoors ? "Sair da casa (E)" : "Entrar na casa (E)" : swingReady ? "Usar balanço (E)" : mailboxReady ? "Abrir caixa de correio (E)" : "Interagir (E)"} onClick={act}><Hand className={handReady ? "fill-ui-sun text-ui-sun" : "fill-ui-purple/80 text-ui-purple"} style={{ width: "3.6cqw", height: "3.6cqw" }} /></RoundBtn>
+        <RoundBtn className="bottom-[7%] right-[11.5%]" size={6.5} label={swinging ? "Descer do balanço (E)" : greenhouseReady ? inGreenhouse ? "Sair da estufa (E)" : "Entrar na estufa (E)" : houseReady ? indoors ? "Sair da casa (E)" : "Entrar na casa (E)" : swingReady ? "Usar balanço (E)" : mailboxReady ? "Abrir caixa de correio (E)" : "Interagir (E)"} onClick={act}><Hand className={handReady ? "fill-ui-sun text-ui-sun" : "fill-ui-purple/80 text-ui-purple"} style={{ width: "3.6cqw", height: "3.6cqw" }} /></RoundBtn>
         <RoundBtn className="bottom-[8%] right-[1.8%]" size={7.5} label="Pular (Espaço)" onClick={doJump}><ArrowBigUp className="fill-ui-purple text-ui-purple" style={{ width: "4.6cqw", height: "4.6cqw" }} /></RoundBtn>
 
         {toast && <div className="animate-pop absolute left-1/2 top-[14%] -translate-x-1/2 rounded-full border-[0.2cqw] border-ui-border bg-ui-panel px-[2cqw] py-[0.7cqw] font-extrabold text-ui-ink shadow-ui" style={{ fontSize: "1.3cqw" }}>{toast}</div>}

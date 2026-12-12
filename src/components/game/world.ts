@@ -30,6 +30,21 @@ const INDOOR_BLOCKED: Rect[] = [
 ];
 export const isIndoorFree = (x: number, y: number) =>
   x > 14 && x < 89 && y > 32 && y < 79 && !INDOOR_BLOCKED.some(([a, b, c, d]) => x > a && x < c && y > b && y < d);
+export const GREENHOUSE = { x: 25, y: 46 };
+export const GREENHOUSE_ENTRY = { x: 50, y: 85 };
+export const nearGreenhouse = (x: number, y: number) => Math.hypot(x - GREENHOUSE.x, (y - GREENHOUSE.y) / 1.6) <= 4;
+export const nearGreenhouseExit = (x: number, y: number) => y >= 83 && Math.abs(x - GREENHOUSE_ENTRY.x) <= 5;
+const GREENHOUSE_BLOCKED: Rect[] = [
+  [0, 0, 19, 68], // big potted plant and left glass wall
+  [0, 72, 29, 100], // front-left crates and flowers
+  [19, 0, 42, 59], // shelves and potting bench
+  [56, 0, 80, 59], // plant shelves and tomato trellis
+  [28.5, 64, 46.5, 82], // seedling bed
+  [54.5, 61, 76, 82], // flower bed
+  [76, 0, 100, 77], // sacks, terrarium and rain barrel
+];
+export const isGreenhouseFree = (x: number, y: number) =>
+  x > 17 && x < 86 && y > 55 && y < 88 && !GREENHOUSE_BLOCKED.some(([a, b, c, d]) => x > a && x < c && y > b && y < d);
 export const MAILBOX = { x: 60, y: 47 };
 export const nearMailbox = (x: number, y: number) => Math.hypot(x - MAILBOX.x, (y - MAILBOX.y) / 1.6) <= 4;
 export const SWING = { x: 77, y: 37 };
